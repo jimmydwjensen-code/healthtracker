@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>30-Day Program</title>
+<meta name="theme-color" content="#16a34a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="30-Day">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
@@ -422,7 +430,7 @@ const METRICS = [
 ];
 
 // ── STATE ───────────────────────────────────────────────────
-let state={checked:{},history:{},startDate:null,apiKey:'',release:{lastDate:null}};
+let state={checked:{},checkedDate:null,history:{},startDate:null,apiKey:'',release:{lastDate:null}};
 let curPage='today',curTab='morning',dashPeriod='daily';
 let aiMetric=null,aiPending=null;
 
@@ -442,13 +450,23 @@ function load(){
       state.checked=d.checked||{};state.history=d.history||{};
       state.startDate=d.startDate||todayKey();state.apiKey=d.apiKey||'';
       state.release=d.release||{lastDate:null};
+      state.checkedDate=d.checkedDate||todayKey();
       Object.keys(state.history).forEach(k=>{if(!state.history[k].coachSummary)state.history[k].coachSummary='';});
     }catch(e){state.startDate=todayKey();}
   }else{state.startDate=todayKey();}
 }
 
+// Clear task checkboxes when a new day starts (also if the app was left open overnight)
+function rollover(){
+  const t=todayKey();
+  if(state.checkedDate!==t){state.checked={};state.checkedDate=t;return true;}
+  return false;
+}
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);}
+
 function save(){
   try{
+    rollover();
     const t=todayKey();
     if(!state.history[t])state.history[t]={pct:0,metrics:{},note:'',coachSummary:''};
     state.history[t].pct=calcPct();
@@ -488,6 +506,7 @@ function updateHeader(){
 
 // ── NAV ──────────────────────────────────────────────────────
 function nav(page){
+  if(rollover())save();
   curPage=page;
   ['today','log','dash','history','coach'].forEach(p=>{
     document.getElementById('pg-'+p).classList.toggle('on',p===page);
@@ -612,7 +631,7 @@ function renderLog(){
 
   h+=`<span class="slbl">Daily Note</span>
     <div class="card">
-      <textarea class="note-ta" id="note-ta" rows="3" placeholder="How are you feeling? Taste changes, energy, observations...">${note}</textarea>
+      <textarea class="note-ta" id="note-ta" rows="3" placeholder="How are you feeling? Taste changes, energy, observations...">${esc(note)}</textarea>
       <button class="btn-primary" id="note-save-btn" onclick="saveNote()" style="margin-top:8px;">💾 Save Note</button>
     </div>`;
 
@@ -665,6 +684,8 @@ async function analyseImage(dataUrl,metId){
     let raw=data.content[0].text.trim();
     raw=raw.replace(/^```json\s*/i,'').replace(/^```\s*/i,'').replace(/```\s*$/i,'').trim();
     const result=JSON.parse(raw);
+    result.value=Math.max(0,Number(result.value)||0);
+    if(!['high','medium','low'].includes(result.confidence))result.confidence='low';
     aiPending=result.value;
     const cc=result.confidence==='high'?'var(--g1)':result.confidence==='medium'?'var(--amber)':'var(--orange)';
     const existing=getTM()[metId]||0;
@@ -673,7 +694,7 @@ async function analyseImage(dataUrl,metId){
       <div class="ai-result">
         <div class="ai-result-val">${met.icon} Detected: <strong>+${result.value} ${met.unit}</strong></div>
         ${existing>0?`<div style="font-size:0.75rem;color:#15803d;font-weight:700;margin-top:4px;">Running total: ${existing} + ${result.value} = <strong>${newTotal} ${met.unit}</strong></div>`:''}
-        <div class="ai-result-note" style="margin-top:5px;">${result.explanation}</div>
+        <div class="ai-result-note" style="margin-top:5px;">${esc(result.explanation)}</div>
         <div style="font-size:0.68rem;margin-top:5px;color:${cc};font-weight:700;">Confidence: ${result.confidence}</div>
       </div>
       <div class="ov-btns">
@@ -682,7 +703,7 @@ async function analyseImage(dataUrl,metId){
       </div>`;
     title.textContent='✨ AI Result';
   }catch(err){
-    body.innerHTML=`<img src="${dataUrl}" class="ai-preview"><div class="ai-err">⚠️ ${err.message}</div><div class="ov-btns"><button class="ov-cancel" style="flex:1" onclick="closeOverlay()">Close</button></div>`;
+    body.innerHTML=`<img src="${dataUrl}" class="ai-preview"><div class="ai-err">⚠️ ${esc(err.message)}</div><div class="ov-btns"><button class="ov-cancel" style="flex:1" onclick="closeOverlay()">Close</button></div>`;
     title.textContent='❌ Failed';
   }
 }
@@ -783,7 +804,7 @@ function renderHistory(){
         <div class="hist-top"><div><div class="hist-date">${dayLabel(k)}</div><div class="hist-day">Day ${getDayNum(k)} of 30</div></div><div class="hist-pct">${p}%</div></div>
         <div class="hist-track"><div class="hist-fill" style="width:${p}%"></div></div>
         ${chips?`<div class="hist-chips">${chips}</div>`:''}
-        ${v.note?`<div class="hist-note">"${v.note}"</div>`:''}
+        ${v.note?`<div class="hist-note">"${esc(v.note)}"</div>`:''}
       </div>`;
     });
   }
@@ -825,7 +846,7 @@ function renderCoach(){
   }else{
     h+=`<button class="gen-btn" onclick="generateCoach()" id="gen-btn">🤖 Generate Today's Coach Summary</button>`;
   }
-  if(saved){h+=`<div class="summary-card"><div class="summary-lbl">Today's Coach Summary</div><div class="summary-body">${saved}</div></div>`;}
+  if(saved){h+=`<div class="summary-card"><div class="summary-lbl">Today's Coach Summary</div><div class="summary-body">${esc(saved)}</div></div>`;}
   h+=`<div id="coach-out"></div>`;
   document.getElementById('coach-content').innerHTML=h;
 }
@@ -849,10 +870,10 @@ Write a personalised end-of-day coaching summary:\n\n🌟 OVERALL ASSESSMENT\n2-
     const summary=data.content[0].text;
     if(!state.history[today])state.history[today]={pct:p,metrics:{},note:'',coachSummary:''};
     state.history[today].coachSummary=summary;save();
-    if(out)out.innerHTML=`<div class="summary-card"><div class="summary-lbl">Today's Coach Summary</div><div class="summary-body">${summary}</div></div>`;
+    if(out)out.innerHTML=`<div class="summary-card"><div class="summary-lbl">Today's Coach Summary</div><div class="summary-body">${esc(summary)}</div></div>`;
     if(btn){btn.disabled=false;btn.textContent='🔄 Regenerate Summary';}
   }catch(err){
-    if(out)out.innerHTML=`<div style="background:#fef2f2;border:1.5px solid #fca5a5;border-radius:12px;padding:13px;font-size:0.79rem;color:var(--red);">⚠️ ${err.message}</div>`;
+    if(out)out.innerHTML=`<div style="background:#fef2f2;border:1.5px solid #fca5a5;border-radius:12px;padding:13px;font-size:0.79rem;color:var(--red);">⚠️ ${esc(err.message)}</div>`;
     if(btn){btn.disabled=false;btn.textContent='🤖 Generate Today\'s Coach Summary';}
   }
 }
@@ -867,8 +888,13 @@ function confirmClear(){if(confirm('Clear all history? Cannot be undone.')){stat
   catch(e){setTimeout(()=>{const h=document.querySelector('.hdr-sub');if(h){h.textContent='⚠️ Open in Safari for data to save';h.style.color='#fef08a';}},100);}
 })();
 load();
+if(rollover())save();
 updateHeader();
 renderToday();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&rollover()){save();nav(curPage);}});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
+  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(e=>console.warn('SW registration failed',e)));
+}
 </script>
 </body>
 </html>
